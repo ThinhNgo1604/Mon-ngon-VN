@@ -46,3 +46,53 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
   console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
+
+export function normalizeName(value: string): string {
+  return value.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+const CACHE_KEY = 'monngon_cache_v1';
+
+export interface LocalDataCache<TStore, TCategory, TArea> {
+  stores: TStore[];
+  categories: TCategory[];
+  areas: TArea[];
+  updatedAt: number;
+}
+
+export function readLocalCache<TStore, TCategory, TArea>(): LocalDataCache<TStore, TCategory, TArea> | null {
+  try {
+    const raw = window.localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      Array.isArray(parsed.stores) &&
+      Array.isArray(parsed.categories) &&
+      Array.isArray(parsed.areas)
+    ) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeLocalCache<TStore, TCategory, TArea>(
+  stores: TStore[],
+  categories: TCategory[],
+  areas: TArea[]
+): void {
+  try {
+    const payload: LocalDataCache<TStore, TCategory, TArea> = {
+      stores,
+      categories,
+      areas,
+      updatedAt: Date.now(),
+    };
+    window.localStorage.setItem(CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}

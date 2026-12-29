@@ -1,89 +1,166 @@
-import { useState, useEffect } from 'react';
-import { X, Save, AlertCircle } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { X, Save, AlertCircle, Loader2 } from 'lucide-react';
 import { Store, Category, Area } from '../types';
-import { motion, AnimatePresence } from 'motion/react';
+import { normalizeName } from '../lib/utils';
+import { motion } from 'motion/react';
+
+export interface SaveResult {
+  ok: boolean;
+  error?: string;
+}
 
 interface StoreModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (data: Partial<Store>) => void;
+  onSave: (data: Partial<Store>) => Promise<SaveResult>;
   editData?: Store | null;
+  existingStores: Store[];
   categories: Category[];
   areas: Area[];
   user: any;
 }
+
+const EMPTY_FORM: Partial<Store> = {
+  name: '',
+  address: '',
+  categoryIds: [],
+  areaId: '',
+  mapLink: '',
+  isActive: true,
+};
 
 export default function StoreModal({
   isOpen,
   onClose,
   onSave,
   editData,
+  existingStores,
   categories,
   areas,
   user,
 }: StoreModalProps) {
   const isAdmin = user?.email === 'nlhthinh95@gmail.com';
-  const [formData, setFormData] = useState<Partial<Store>>({
-    name: '',
-    address: '',
-    categoryIds: [],
-    areaId: '',
-    mapLink: '',
-    isActive: true,
-  });
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const [formData, setFormData] = useState<Partial<Store>>(EMPTY_FORM);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
+    if (!isOpen) return;
+    setFormError(null);
+    setIsSubmitting(false);
+
     if (editData) {
       setFormData({
         ...editData,
-        categoryIds: editData.categoryIds || []
+        categoryIds: editData.categoryIds || [],
+        isActive: editData.isActive !== false,
       });
     } else {
-      setFormData({
-        name: '',
-        address: '',
-        categoryIds: [],
-        areaId: '',
-        mapLink: '',
-        isActive: true,
+      setFormData({ ...EMPTY_FORM });
+      requestAnimationFrame(() => {
+        nameInputRef.current?.focus();
       });
     }
   }, [editData, isOpen]);
 
   const toggleCategory = (id: string) => {
-    setFormData(prev => {
+    setFormError(null);
+    setFormData((prev) => {
       const current = prev.categoryIds || [];
-      const updated = current.includes(id) 
-        ? current.filter(c => c !== id) 
+      const updated = current.includes(id)
+        ? current.filter((c) => c !== id)
         : [...current, id];
       return { ...prev, categoryIds: updated };
     });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    const isNameValid = !!formData.name;
-    const isAreaValid = !!formData.areaId;
-    const isCategoryValid = (isAdmin || !editData) ? !!formData.categoryIds?.length : true;
-    const isAddressValid = (isAdmin || !editData) ? !!formData.address : true;
+    if (isSubmitting) return;
 
-    if (!isNameValid || !isAreaValid || !isCategoryValid || !isAddressValid) {
-      if (!isNameValid) alert('Vui lòng nhập tên cửa hàng!');
-      else if (!isAreaValid) alert('Vui lòng chọn khu vực!');
-      else if (!isCategoryValid) alert('Vui lòng chọn ít nhất 1 loại món!');
-      else if (!isAddressValid) alert('Vui lòng nhập địa chỉ!');
+    const trimmedName = (formData.name || '').trim();
+    const trimmedAddress = (formData.address || '').trim();
+    const trimmedMapLink = (formData.mapLink || '').trim();
+
+    const isNameValid = !!trimmedName;
+    const isAreaValid = !!formData.areaId;
+    const isCategoryValid = isAdmin || !editData ? !!formData.categoryIds?.length : true;
+    const isAddressValid = isAdmin || !editData ? !!trimmedAddress : true;
+
+    if (!isNameValid) {
+      setFormError('Vui lòng nhập tên cửa hàng!');
+      nameInputRef.current?.focus();
       return;
     }
-    
-    // Final data preparation
-    const finalData = {
+    if (!isAreaValid) {
+      setFormError('Vui lòng chọn khu vực!');
+      return;
+    }
+    if (!isCategoryValid) {
+      setFormError('Vui lòng chọn ít nhất 1 loại món!');
+      return;
+    }
+    if (!isAddressValid) {
+      setFormError('Vui lòng nhập địa chỉ!');
+      return;
+    }
+
+    // Duplicate check: same normalized store name within the same area
+    const normalizedInputName = normalizeName(trimmedName);
+    const duplicate = existingStores.find(
+      (s) =>
+        s.id !== editData?.id &&
+        s.areaId === formData.areaId &&
+        normalizeName(s.name) === normalizedInputName
+    );
+
+    if (duplicate) {
+      const areaName = areas.find((a) => a.id === formData.areaId)?.name;
+      setFormError(
+        areaName
+          ? `Cửa hàng "${trimmedName}" đã tồn tại trong khu vực "${areaName}". Vui lòng kiểm tra lại.`
+          : `Cửa hàng "${trimmedName}" đã tồn tại trong khu vực này. Vui lòng kiểm tra lại.`
+      );
+      nameInputRef.current?.focus();
+      return;
+    }
+
+    const finalData: Partial<Store> = {
       ...formData,
-      address: formData.address || 'Đang cập nhật...',
+      name: trimmedName,
+      address: trimmedAddress || 'Đang cập nhật...',
+      mapLink: trimmedMapLink,
       categoryIds: formData.categoryIds || [],
+      isActive: formData.isActive !== false,
     };
-    
-    onSave(finalData);
+
+    setFormError(null);
+    setIsSubmitting(true);
+    try {
+      const result = await onSave(finalData);
+      if (!result.ok) {
+        setFormError(result.error || 'Không thể lưu thông tin. Vui lòng thử lại.');
+        return;
+      }
+
+      // Keep modal open and clear form when adding a new store
+      if (!editData) {
+        setFormData({ ...EMPTY_FORM });
+        requestAnimationFrame(() => {
+          nameInputRef.current?.focus();
+        });
+      }
+    } catch (err: any) {
+      const msg = err?.message || '';
+      if (msg.includes('permissions')) {
+        setFormError('Lỗi phân quyền: Bạn không có quyền thực hiện thao tác này.');
+      } else {
+        setFormError('Không thể lưu thông tin. Vui lòng thử lại hoặc liên hệ admin.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   if (!isOpen) return null;
@@ -94,29 +171,37 @@ export default function StoreModal({
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.95 }}
-        className="bg-white rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl"
+        className="bg-white rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl flex flex-col max-h-[90vh]"
       >
-        <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+        <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50 flex-shrink-0">
           <h2 className="text-xl font-bold text-gray-900">
             {editData ? 'Chỉnh sửa món ngon' : 'Thêm món ngon mới'}
           </h2>
-          <button onClick={onClose} className="p-2 hover:bg-gray-200 rounded-full transition-colors">
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 hover:bg-gray-200 rounded-full transition-colors"
+          >
             <X className="w-5 h-5 text-gray-500" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto">
           <div>
             <label className="block text-sm font-bold text-gray-700 mb-1">
               Tên cửa hàng (Tối đa 50 ký tự) <span className="text-brand-red">*</span>
             </label>
             <input
+              ref={nameInputRef}
               type="text"
               maxLength={50}
               required
               className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-brand-red focus:border-transparent outline-none transition-all"
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              value={formData.name || ''}
+              onChange={(e) => {
+                setFormError(null);
+                setFormData({ ...formData, name: e.target.value });
+              }}
               placeholder="VD: Phở Thìn Lò Đúc"
             />
             <div className="flex justify-end mt-1">
@@ -153,7 +238,7 @@ export default function StoreModal({
                 </div>
               </div>
             )}
-            
+
             <div>
               <label className="block text-sm font-bold text-gray-700 mb-1">
                 Khu vực <span className="text-brand-red">*</span>
@@ -161,12 +246,17 @@ export default function StoreModal({
               <select
                 required
                 className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-brand-red focus:border-transparent outline-none transition-all appearance-none bg-white"
-                value={formData.areaId}
-                onChange={(e) => setFormData({ ...formData, areaId: e.target.value })}
+                value={formData.areaId || ''}
+                onChange={(e) => {
+                  setFormError(null);
+                  setFormData({ ...formData, areaId: e.target.value });
+                }}
               >
                 <option value="">Chọn khu vực</option>
                 {areas.map((area) => (
-                  <option key={area.id} value={area.id}>{area.name}</option>
+                  <option key={area.id} value={area.id}>
+                    {area.name}
+                  </option>
                 ))}
               </select>
             </div>
@@ -182,8 +272,11 @@ export default function StoreModal({
                 required
                 rows={2}
                 className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-brand-red focus:border-transparent outline-none transition-all"
-                value={formData.address}
-                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                value={formData.address || ''}
+                onChange={(e) => {
+                  setFormError(null);
+                  setFormData({ ...formData, address: e.target.value });
+                }}
                 placeholder="VD: 13 Lò Đúc, Phạm Đình Hổ, Hai Bà Trưng, Hà Nội"
               />
               <div className="flex justify-end mt-1">
@@ -202,8 +295,11 @@ export default function StoreModal({
               <input
                 type="url"
                 className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-brand-red focus:border-transparent outline-none transition-all"
-                value={formData.mapLink}
-                onChange={(e) => setFormData({ ...formData, mapLink: e.target.value })}
+                value={formData.mapLink || ''}
+                onChange={(e) => {
+                  setFormError(null);
+                  setFormData({ ...formData, mapLink: e.target.value });
+                }}
                 placeholder="https://goo.gl/maps/..."
               />
             </div>
@@ -217,8 +313,8 @@ export default function StoreModal({
                   type="button"
                   onClick={() => setFormData({ ...formData, isActive: true })}
                   className={`px-3 py-1 rounded-md text-xs font-bold transition-all ${
-                    formData.isActive 
-                      ? 'bg-green-100 text-green-700 shadow-sm' 
+                    formData.isActive !== false
+                      ? 'bg-green-100 text-green-700 shadow-sm'
                       : 'text-gray-400 hover:text-gray-600'
                   }`}
                 >
@@ -229,7 +325,7 @@ export default function StoreModal({
                   onClick={() => setFormData({ ...formData, isActive: false })}
                   className={`px-3 py-1 rounded-md text-xs font-bold transition-all ${
                     formData.isActive === false
-                      ? 'bg-red-100 text-red-700 shadow-sm' 
+                      ? 'bg-red-100 text-red-700 shadow-sm'
                       : 'text-gray-400 hover:text-gray-600'
                   }`}
                 >
@@ -239,20 +335,41 @@ export default function StoreModal({
             </div>
           )}
 
-          <div className="pt-4 flex space-x-3">
+          {formError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-medium"
+            >
+              <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-600" />
+              <span>{formError}</span>
+            </div>
+          )}
+
+          <div className="pt-2 flex space-x-3">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-xl font-bold hover:bg-gray-100 transition-all"
+              disabled={isSubmitting}
+              className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-xl font-bold hover:bg-gray-100 transition-all disabled:opacity-50"
             >
-              Hủy
+              Đóng
             </button>
             <button
               type="submit"
-              className="flex-1 px-4 py-2 bg-brand-red text-white rounded-xl font-bold hover:bg-red-700 transition-all shadow-md flex items-center justify-center"
+              disabled={isSubmitting}
+              className="flex-1 px-4 py-2 bg-brand-red text-white rounded-xl font-bold hover:bg-red-700 transition-all shadow-md flex items-center justify-center disabled:opacity-60"
             >
-              <Save className="w-4 h-4 mr-2" />
-              Lưu thông tin
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Đang lưu...
+                </>
+              ) : (
+                <>
+                  <Save className="w-4 h-4 mr-2" />
+                  {editData ? 'Cập nhật' : 'Lưu thông tin'}
+                </>
+              )}
             </button>
           </div>
         </form>

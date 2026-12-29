@@ -16,6 +16,7 @@ interface SidebarProps {
   onEditCategory: (cat: Category) => void;
   onDeleteArea: (id: string) => void;
   onDeleteCategory: (id: string) => void;
+  isLoading?: boolean;
 }
 
 export default function Sidebar({
@@ -32,6 +33,7 @@ export default function Sidebar({
   onEditCategory,
   onDeleteArea,
   onDeleteCategory,
+  isLoading = false,
 }: SidebarProps) {
   return (
     <aside className="w-full grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-8">
@@ -62,20 +64,24 @@ export default function Sidebar({
           >
             Tất cả loại
           </button>
-          {categories.map((cat) => (
-            <motion.div layout key={cat.id} className="group relative flex items-center gap-1">
-              <button
-                onClick={() => onSelectCategory(cat.id)}
-                className={`px-4 py-2 rounded-full text-sm font-medium transition-all flex items-center justify-between border ${
-                  selectedCategories.includes(cat.id)
-                    ? 'bg-brand-red text-white border-brand-red shadow-sm'
-                    : 'bg-white text-gray-700 hover:bg-gray-100 border-gray-200'
-                }`}
-              >
-                <span className="truncate">{cat.name}</span>
-              </button>
-            </motion.div>
-          ))}
+          {isLoading && categories.length === 0
+            ? Array.from({ length: 4 }).map((_, i) => (
+                <div key={`cat-skel-${i}`} className="h-9 w-20 rounded-full bg-gray-200 animate-pulse" />
+              ))
+            : categories.map((cat) => (
+                <motion.div layout key={cat.id} className="group relative flex items-center gap-1">
+                  <button
+                    onClick={() => onSelectCategory(cat.id)}
+                    className={`px-4 py-2 rounded-full text-sm font-medium transition-all flex items-center justify-between border ${
+                      selectedCategories.includes(cat.id)
+                        ? 'bg-brand-red text-white border-brand-red shadow-sm'
+                        : 'bg-white text-gray-700 hover:bg-gray-100 border-gray-200'
+                    }`}
+                  >
+                    <span className="truncate">{cat.name}</span>
+                  </button>
+                </motion.div>
+              ))}
         </motion.div>
       </motion.div>
 
@@ -106,20 +112,24 @@ export default function Sidebar({
           >
             Tất cả khu vực
           </button>
-          {areas.map((area) => (
-            <motion.div layout key={area.id} className="group relative flex items-center gap-1">
-              <button
-                onClick={() => onSelectArea(area.id)}
-                className={`px-4 py-2 rounded-full text-sm font-medium transition-all flex items-center justify-between border ${
-                  selectedAreas.includes(area.id)
-                    ? 'bg-brand-red text-white border-brand-red shadow-sm'
-                    : 'bg-white text-gray-700 hover:bg-gray-100 border-gray-200'
-                }`}
-              >
-                <span className="truncate">{area.name}</span>
-              </button>
-            </motion.div>
-          ))}
+          {isLoading && areas.length === 0
+            ? Array.from({ length: 4 }).map((_, i) => (
+                <div key={`area-skel-${i}`} className="h-9 w-24 rounded-full bg-gray-200 animate-pulse" />
+              ))
+            : areas.map((area) => (
+                <motion.div layout key={area.id} className="group relative flex items-center gap-1">
+                  <button
+                    onClick={() => onSelectArea(area.id)}
+                    className={`px-4 py-2 rounded-full text-sm font-medium transition-all flex items-center justify-between border ${
+                      selectedAreas.includes(area.id)
+                        ? 'bg-brand-red text-white border-brand-red shadow-sm'
+                        : 'bg-white text-gray-700 hover:bg-gray-100 border-gray-200'
+                    }`}
+                  >
+                    <span className="truncate">{area.name}</span>
+                  </button>
+                </motion.div>
+              ))}
         </motion.div>
       </motion.div>
     </aside>

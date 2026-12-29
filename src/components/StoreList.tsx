@@ -1,4 +1,4 @@
-import { Map, Edit2, ExternalLink } from 'lucide-react';
+import { Map, Edit2, RefreshCw } from 'lucide-react';
 import { Store, Category, Area } from '../types';
 import ConfirmDeleteButton from './ConfirmDeleteButton';
 
@@ -7,6 +7,9 @@ interface StoreListProps {
   stores: Store[];
   categories: Category[];
   areas: Area[];
+  isLoading?: boolean;
+  loadError?: string | null;
+  onRetry?: () => void;
   onEdit: (store: Store) => void;
   onDelete: (id: string) => void;
 }
@@ -16,9 +19,14 @@ export default function StoreList({
   stores,
   categories,
   areas,
+  isLoading = false,
+  loadError = null,
+  onRetry,
   onEdit,
   onDelete,
 }: StoreListProps) {
+  const isAdmin = user && user.email === 'nlhthinh95@gmail.com';
+  const totalCols = isAdmin ? 7 : 6;
   const getCategoryName = (id: string) => categories.find((c) => c.id === id)?.name || 'N/A';
   const getAreaName = (id: string) => areas.find((a) => a.id === id)?.name || 'N/A';
 
@@ -34,13 +42,57 @@ export default function StoreList({
               <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">Địa chỉ</th>
               <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider text-center">Bản đồ</th>
               <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider text-center">Tình trạng</th>
-              {user && user.email === 'nlhthinh95@gmail.com' && <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider text-right"></th>}
+              {isAdmin && <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider text-right"></th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {stores.length === 0 ? (
+            {isLoading && stores.length === 0 ? (
+              Array.from({ length: 5 }).map((_, idx) => (
+                <tr key={`skeleton-${idx}`} className="bg-white animate-pulse">
+                  <td className="px-6 py-4">
+                    <div className="h-4 w-36 bg-gray-200 rounded-md" />
+                  </td>
+                  <td className="px-6 py-4">
+                    <div className="h-5 w-20 bg-gray-200 rounded-full" />
+                  </td>
+                  <td className="px-6 py-4">
+                    <div className="h-5 w-24 bg-gray-200 rounded-full" />
+                  </td>
+                  <td className="px-6 py-4">
+                    <div className="h-4 w-56 bg-gray-200 rounded-md" />
+                  </td>
+                  <td className="px-6 py-4">
+                    <div className="h-6 w-6 bg-gray-200 rounded-full mx-auto" />
+                  </td>
+                  <td className="px-6 py-4">
+                    <div className="h-5 w-20 bg-gray-200 rounded-md mx-auto" />
+                  </td>
+                  {isAdmin && (
+                    <td className="px-6 py-4">
+                      <div className="h-5 w-16 bg-gray-200 rounded-md ml-auto" />
+                    </td>
+                  )}
+                </tr>
+              ))
+            ) : loadError && stores.length === 0 ? (
+              <tr key="load-error">
+                <td colSpan={totalCols} className="px-6 py-12 text-center">
+                  <p className="text-sm text-gray-600 mb-3">{loadError}</p>
+                  {onRetry && (
+                    <button
+                      type="button"
+                      onClick={onRetry}
+                      className="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-white bg-brand-red hover:bg-red-700 rounded-xl transition-colors shadow-sm"
+                    >
+                      <RefreshCw className="w-4 h-4" />
+                      Thử tải lại
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ) : stores.length === 0 ? (
               <tr key="no-results">
-                <td colSpan={user ? 6 : 5} className="px-6 py-12 text-center text-gray-500 italic">
+                <td colSpan={totalCols} className="px-6 py-12 text-center text-gray-500 italic">
                   Không tìm thấy món ngon nào...
                 </td>
               </tr>
